@@ -1,6 +1,12 @@
 "use client";
 
-import { FormEvent, useRef, useState } from "react";
+import {
+  FormEvent,
+  ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { calculateInventory } from "@/lib/calculateInventory";
 import {
   EventOption,
@@ -13,12 +19,13 @@ import {
 const initialInput: InventoryInput = {
   currentInventory: 0,
   averageMonthlySales90Days: 0,
+  previousYearSameMonthSales: 0,
+  inboundInventory: 0,
   totalLeadTimeDays: 60,
   minimumOrderQuantity: 1,
   safetyOption: "ocean",
   eventOption: "none",
   targetOption: "direct-fba",
-  inboundInventory: 0,
 };
 
 const safetyOptions: Array<{
@@ -119,11 +126,13 @@ const statusText = {
   },
   overstock: {
     title: "과잉재고 주의",
-    message: "추가 FBA 입고 전에 판매 추이를 다시 확인하세요.",
+    message:
+      "추가 FBA 입고 전에 판매 추이를 다시 확인하세요.",
   },
   "aged-risk": {
     title: "장기재고 위험",
-    message: "신규 발주보다 기존 재고 소진을 우선해야 합니다.",
+    message:
+      "신규 발주보다 기존 재고 소진을 우선해야 합니다.",
   },
 };
 
@@ -138,6 +147,20 @@ export default function InventoryForm() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
   const resultRef = useRef<HTMLElement | null>(null);
+  const analysisTimerRef = useRef<number | null>(null);
+  const scrollTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (analysisTimerRef.current !== null) {
+        window.clearTimeout(analysisTimerRef.current);
+      }
+
+      if (scrollTimerRef.current !== null) {
+        window.clearTimeout(scrollTimerRef.current);
+      }
+    };
+  }, []);
 
   function updateNumber(
     field: keyof InventoryInput,
@@ -145,7 +168,10 @@ export default function InventoryForm() {
   ) {
     setInput((previous) => ({
       ...previous,
-      [field]: Math.max(0, Number(value) || 0),
+      [field]:
+        value === ""
+          ? 0
+          : Math.max(0, Number(value) || 0),
     }));
   }
 
@@ -154,6 +180,10 @@ export default function InventoryForm() {
   ) {
     event.preventDefault();
 
+    if (isAnalyzing) {
+      return;
+    }
+
     try {
       const calculation = calculateInventory(input);
 
@@ -161,11 +191,11 @@ export default function InventoryForm() {
       setResult(null);
       setIsAnalyzing(true);
 
-      window.setTimeout(() => {
+      analysisTimerRef.current = window.setTimeout(() => {
         setResult(calculation);
         setIsAnalyzing(false);
 
-        window.setTimeout(() => {
+        scrollTimerRef.current = window.setTimeout(() => {
           resultRef.current?.scrollIntoView({
             behavior: "smooth",
             block: "start",
@@ -189,41 +219,48 @@ export default function InventoryForm() {
     : null;
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 px-4 py-10 text-slate-900">
-      <div className="pointer-events-none absolute -left-24 top-20 h-72 w-72 rounded-full bg-blue-200/40 blur-3xl" />
+    <main className="relative min-h-screen overflow-hidden bg-[radial-gradient(circle_at_top,rgba(37,99,235,0.35),transparent_34%),radial-gradient(circle_at_85%_28%,rgba(14,165,233,0.18),transparent_32%),linear-gradient(135deg,#020617_0%,#07162f_48%,#06142c_100%)] px-4 py-10 text-slate-900">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-[0.05] [background-image:linear-gradient(rgba(255,255,255,0.7)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.7)_1px,transparent_1px)] [background-size:80px_80px]"
+      />
 
-      <div className="pointer-events-none absolute -right-20 top-80 h-80 w-80 rounded-full bg-indigo-200/40 blur-3xl" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -left-40 top-20 h-96 w-96 rounded-full bg-blue-600/15 blur-3xl"
+      />
 
-      <div className="pointer-events-none absolute bottom-20 left-1/3 h-64 w-64 rounded-full bg-cyan-100/50 blur-3xl" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-40 top-64 h-[30rem] w-[30rem] rounded-full bg-cyan-500/10 blur-3xl"
+      />
 
-      <div className="relative z-10 mx-auto max-w-5xl">
-        <header className="mb-10">
-          <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white/80 px-4 py-2 text-sm font-semibold text-blue-700 shadow-sm backdrop-blur">
-            <span>📦</span>
-            FBA 재고 보충 계산기
+      <div className="relative z-10 mx-auto max-w-7xl">
+        <header className="mb-12 text-center">
+          <div className="mx-auto inline-flex items-center justify-center gap-4 rounded-full border border-white bg-white px-9 py-5 text-2xl font-bold text-blue-700 shadow-[0_16px_45px_rgba(0,0,0,0.28)] md:text-3xl">
+            <span className="text-3xl">📦</span>
+            <span>FBA 재고 보충 계산기</span>
           </div>
 
-          <h1 className="mt-5 text-3xl font-bold tracking-tight md:text-5xl">
-            재고를 언제, 얼마나
-            <br className="hidden md:block" />
-            보충해야 할까요?
+          <h1 className="mt-7 text-[clamp(1.85rem,3vw,3.2rem)] font-extrabold leading-tight tracking-tight text-white lg:whitespace-nowrap">
+            재고를 언제, 얼마나 보충해야 할까요?
           </h1>
 
-          <p className="mt-4 max-w-2xl text-lg leading-8 text-slate-600">
+          <p className="mt-4 text-[clamp(0.95rem,1.25vw,1.2rem)] leading-8 text-slate-300 lg:whitespace-nowrap">
             판매량과 공급 조건을 입력하면 발주 시작 시점과
             권장 발주량을 자동으로 계산합니다.
           </p>
         </header>
 
         <form onSubmit={handleSubmit} className="space-y-8">
-          <section className="rounded-3xl border border-white/80 bg-white/85 p-6 shadow-xl shadow-slate-200/40 backdrop-blur md:p-8">
+          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_20px_60px_rgba(0,0,0,0.25)] md:p-8">
             <StepHeader
               number="01"
               title="판매 데이터"
               description="현재 재고와 최근 판매 흐름을 입력해 주세요."
             />
 
-            <div className="mt-6 grid gap-5 md:grid-cols-2">
+            <div className="mt-7 grid gap-6 md:grid-cols-2">
               <NumberField
                 label="현재 판매 가능한 재고"
                 value={input.currentInventory}
@@ -256,13 +293,10 @@ export default function InventoryForm() {
                 optional
                 helpText="계절성 반영용이며, 데이터가 없으면 0"
                 onChange={(value) =>
-                  setInput((previous) => ({
-                    ...previous,
-                    previousYearSameMonthSales:
-                      value === ""
-                        ? undefined
-                        : Math.max(0, Number(value)),
-                  }))
+                  updateNumber(
+                    "previousYearSameMonthSales",
+                    value,
+                  )
                 }
               />
 
@@ -279,14 +313,14 @@ export default function InventoryForm() {
             </div>
           </section>
 
-          <section className="rounded-3xl border border-white/80 bg-white/85 p-6 shadow-xl shadow-slate-200/40 backdrop-blur md:p-8">
+          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_20px_60px_rgba(0,0,0,0.25)] md:p-8">
             <StepHeader
               number="02"
               title="공급 조건"
               description="제품 발주와 FBA 입고에 필요한 조건입니다."
             />
 
-            <div className="mt-6 grid gap-5 md:grid-cols-2">
+            <div className="mt-7 grid gap-6 md:grid-cols-2">
               <NumberField
                 label="발주부터 FBA 판매 가능까지"
                 value={input.totalLeadTimeDays}
@@ -315,85 +349,61 @@ export default function InventoryForm() {
             </div>
           </section>
 
-          <section className="rounded-3xl border border-white/80 bg-white/85 p-6 shadow-xl shadow-slate-200/40 backdrop-blur md:p-8">
+          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_20px_60px_rgba(0,0,0,0.25)] md:p-8">
             <StepHeader
               number="03"
               title="운영 기준"
               description="현재 기업의 공급 및 재고 운영 환경을 선택하세요."
             />
 
-            <div className="mt-7 space-y-9">
-              <div>
-                <h3 className="font-bold text-slate-900">
-                  공급 환경을 선택해 주세요
-                </h3>
+            <div className="mt-8 space-y-10">
+              <OptionSection
+                title="공급 환경을 선택해 주세요"
+                description="선택한 환경에 따라 안전재고 일수가 자동 적용됩니다."
+              >
+                <RadioCardGroup
+                  value={input.safetyOption}
+                  options={safetyOptions}
+                  onChange={(value) =>
+                    setInput((previous) => ({
+                      ...previous,
+                      safetyOption: value,
+                    }))
+                  }
+                />
+              </OptionSection>
 
-                <p className="mt-1 text-sm text-slate-500">
-                  선택한 환경에 따라 안전재고 일수가
-                  자동 적용됩니다.
-                </p>
+              <OptionSection
+                title="앞으로 3개월 내 행사 계획이 있나요?"
+                description="성수기와 프로모션에 대비한 추가 재고를 반영합니다."
+              >
+                <RadioCardGroup
+                  value={input.eventOption}
+                  options={eventOptions}
+                  onChange={(value) =>
+                    setInput((previous) => ({
+                      ...previous,
+                      eventOption: value,
+                    }))
+                  }
+                />
+              </OptionSection>
 
-                <div className="mt-4">
-                  <RadioCardGroup
-                    value={input.safetyOption}
-                    options={safetyOptions}
-                    onChange={(value) =>
-                      setInput((previous) => ({
-                        ...previous,
-                        safetyOption: value,
-                      }))
-                    }
-                  />
-                </div>
-              </div>
-
-              <div>
-                <h3 className="font-bold text-slate-900">
-                  앞으로 3개월 내 행사 계획이 있나요?
-                </h3>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  성수기와 프로모션에 대비한 추가 재고를
-                  반영합니다.
-                </p>
-
-                <div className="mt-4">
-                  <RadioCardGroup
-                    value={input.eventOption}
-                    options={eventOptions}
-                    onChange={(value) =>
-                      setInput((previous) => ({
-                        ...previous,
-                        eventOption: value,
-                      }))
-                    }
-                  />
-                </div>
-              </div>
-
-              <div>
-                <h3 className="font-bold text-slate-900">
-                  재고 운영 방식을 선택해 주세요
-                </h3>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  새 재고 도착 후 확보할 목표 재고기간을
-                  설정합니다.
-                </p>
-
-                <div className="mt-4">
-                  <RadioCardGroup
-                    value={input.targetOption}
-                    options={targetOptions}
-                    onChange={(value) =>
-                      setInput((previous) => ({
-                        ...previous,
-                        targetOption: value,
-                      }))
-                    }
-                  />
-                </div>
-              </div>
+              <OptionSection
+                title="재고 운영 방식을 선택해 주세요"
+                description="새 재고 도착 후 확보할 목표 재고기간을 설정합니다."
+              >
+                <RadioCardGroup
+                  value={input.targetOption}
+                  options={targetOptions}
+                  onChange={(value) =>
+                    setInput((previous) => ({
+                      ...previous,
+                      targetOption: value,
+                    }))
+                  }
+                />
+              </OptionSection>
             </div>
           </section>
 
@@ -403,15 +413,16 @@ export default function InventoryForm() {
             className={[
               "group relative w-full overflow-hidden rounded-2xl px-6 py-5",
               "text-lg font-bold text-white",
-              "bg-gradient-to-r from-blue-700 via-indigo-700 to-blue-800",
-              "shadow-xl shadow-blue-900/20",
+              "bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-600",
+              "shadow-[0_14px_45px_rgba(37,99,235,0.38)]",
               "transition-all duration-200",
-              "hover:-translate-y-1 hover:shadow-2xl hover:shadow-blue-900/25",
+              "hover:-translate-y-1",
+              "hover:shadow-[0_20px_60px_rgba(37,99,235,0.48)]",
               "active:translate-y-0 active:scale-[0.98]",
               "disabled:cursor-wait disabled:opacity-80",
             ].join(" ")}
           >
-            <span className="absolute inset-0 translate-x-[-120%] bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 group-hover:translate-x-[120%]" />
+            <span className="absolute inset-0 translate-x-[-120%] bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-[120%]" />
 
             <span className="relative flex items-center justify-center gap-3">
               {isAnalyzing ? (
@@ -422,6 +433,7 @@ export default function InventoryForm() {
               ) : (
                 <>
                   <span>재고 분석하기</span>
+
                   <span className="transition-transform group-hover:translate-x-1">
                     →
                   </span>
@@ -431,7 +443,7 @@ export default function InventoryForm() {
           </button>
 
           {error && (
-            <p className="rounded-2xl border border-red-200 bg-red-50 p-4 text-red-700 shadow-sm">
+            <p className="rounded-2xl border border-red-200 bg-red-50 p-4 text-red-700 shadow-lg">
               {error}
             </p>
           )}
@@ -442,7 +454,7 @@ export default function InventoryForm() {
         {result && currentStatus && (
           <section
             ref={resultRef}
-            className="result-reveal mt-10 scroll-mt-6 rounded-3xl border border-white/80 bg-white/90 p-6 shadow-2xl shadow-slate-300/40 backdrop-blur md:p-8"
+            className="result-reveal mt-10 scroll-mt-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_20px_60px_rgba(0,0,0,0.28)] md:p-8"
           >
             <div className="flex flex-col gap-4 border-b border-slate-200 pb-6 md:flex-row md:items-center md:justify-between">
               <div>
@@ -450,7 +462,7 @@ export default function InventoryForm() {
                   재고 상태
                 </p>
 
-                <h2 className="mt-1 text-3xl font-bold">
+                <h2 className="mt-1 text-3xl font-bold text-slate-950">
                   {currentStatus.title}
                 </h2>
 
@@ -465,7 +477,7 @@ export default function InventoryForm() {
               </div>
             </div>
 
-            <div className="mt-7 rounded-3xl border border-blue-200 bg-gradient-to-br from-blue-50 to-indigo-50 p-6 md:p-8">
+            <div className="mt-7 rounded-3xl border border-blue-200 bg-gradient-to-br from-blue-50 to-cyan-50 p-6 md:p-8">
               <p className="text-sm font-semibold text-blue-700">
                 핵심 권장 결과
               </p>
@@ -522,7 +534,7 @@ export default function InventoryForm() {
             </div>
 
             <div className="mt-8">
-              <h3 className="font-bold text-slate-900">
+              <h3 className="font-bold text-slate-950">
                 상세 분석 결과
               </h3>
 
@@ -586,6 +598,8 @@ export default function InventoryForm() {
             )}
           </section>
         )}
+
+        <SeoGuideSection />
       </div>
     </main>
   );
@@ -602,17 +616,43 @@ function StepHeader({
 }) {
   return (
     <div className="flex items-start gap-4">
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-950 text-sm font-bold text-white shadow-md">
+      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-950 to-blue-950 text-xl font-bold text-white shadow-[0_8px_25px_rgba(15,23,42,0.25)]">
         {number}
       </div>
 
       <div>
-        <h2 className="text-xl font-bold">{title}</h2>
+        <h2 className="text-2xl font-bold text-slate-950">
+          {title}
+        </h2>
 
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-lg text-slate-500">
           {description}
         </p>
       </div>
+    </div>
+  );
+}
+
+function OptionSection({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <div>
+      <h3 className="font-bold text-slate-950">
+        {title}
+      </h3>
+
+      <p className="mt-1 text-sm text-slate-500">
+        {description}
+      </p>
+
+      <div className="mt-4">{children}</div>
     </div>
   );
 }
@@ -634,9 +674,18 @@ function NumberField({
   helpText,
   onChange,
 }: NumberFieldProps) {
+  const [draft, setDraft] = useState(String(value));
+  const [isFocused, setIsFocused] = useState(false);
+
+  useEffect(() => {
+    if (!isFocused) {
+      setDraft(String(value));
+    }
+  }, [value, isFocused]);
+
   return (
     <label className="block">
-      <span className="mb-2 block font-semibold text-slate-800">
+      <span className="mb-2 block font-semibold text-slate-900">
         {label}
 
         {optional && (
@@ -648,13 +697,37 @@ function NumberField({
 
       <div className="flex items-center rounded-2xl border border-slate-300 bg-white px-4 transition focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-100">
         <input
-          type="number"
-          min="0"
-          value={value}
-          onChange={(event) =>
-            onChange(event.target.value)
-          }
-          className="w-full bg-transparent py-4 text-lg font-semibold outline-none"
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          value={draft}
+          onFocus={() => setIsFocused(true)}
+          onBlur={() => {
+            setIsFocused(false);
+
+            if (draft.trim() === "") {
+              setDraft("0");
+              onChange("0");
+              return;
+            }
+
+            const normalized = String(
+              Math.max(0, Number(draft) || 0),
+            );
+
+            setDraft(normalized);
+            onChange(normalized);
+          }}
+          onChange={(event) => {
+            const rawValue = event.target.value.replace(
+              /[^0-9]/g,
+              "",
+            );
+
+            setDraft(rawValue);
+            onChange(rawValue);
+          }}
+          className="w-full bg-transparent py-4 text-lg font-semibold text-slate-950 outline-none placeholder:text-slate-400"
         />
 
         <span className="font-medium text-slate-500">
@@ -663,7 +736,7 @@ function NumberField({
       </div>
 
       {helpText && (
-        <span className="mt-2 block text-xs leading-5 text-slate-400">
+        <span className="mt-2 block text-sm leading-5 text-slate-500">
           {helpText}
         </span>
       )}
@@ -705,13 +778,13 @@ function RadioCardGroup<T extends string>({
               "hover:-translate-y-0.5 hover:shadow-md",
               "active:translate-y-0 active:scale-[0.99]",
               selected
-                ? "border-blue-600 bg-blue-50 shadow-md shadow-blue-100"
+                ? "border-blue-500 bg-blue-50 shadow-[0_8px_25px_rgba(37,99,235,0.1)]"
                 : "border-slate-200 bg-white hover:border-blue-300",
             ].join(" ")}
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <strong className="block text-slate-900">
+                <strong className="block text-slate-950">
                   {option.title}
                 </strong>
 
@@ -748,9 +821,10 @@ function ResultCard({
   value: string;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 transition hover:-translate-y-1 hover:bg-white hover:shadow-lg">
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-1 hover:border-blue-300 hover:shadow-lg">
       <div className="flex items-center gap-2">
         <span>{icon}</span>
+
         <p className="text-sm font-medium text-slate-500">
           {label}
         </p>
@@ -771,8 +845,9 @@ function DetailRow({
   value: string;
 }) {
   return (
-    <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-4 transition hover:border-blue-200 hover:bg-blue-50/30">
+    <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-4 transition hover:border-blue-300 hover:bg-blue-50">
       <span className="text-slate-500">{label}</span>
+
       <strong className="text-slate-950">{value}</strong>
     </div>
   );
@@ -780,7 +855,7 @@ function DetailRow({
 
 function LoadingJourney() {
   return (
-    <section className="loading-reveal overflow-hidden rounded-3xl border border-blue-100 bg-white/90 p-8 shadow-xl shadow-blue-100/50 backdrop-blur">
+    <section className="loading-reveal overflow-hidden rounded-3xl border border-blue-200 bg-white p-8 shadow-[0_20px_60px_rgba(0,0,0,0.22)]">
       <div className="text-center">
         <p className="text-sm font-semibold text-blue-700">
           재고 데이터를 분석하고 있습니다
@@ -816,7 +891,7 @@ function LoadingJourney() {
 
         <div className="relative mt-5 h-16">
           <div className="absolute left-4 right-4 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-slate-200">
-            <div className="loading-progress h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-600" />
+            <div className="loading-progress h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-500" />
           </div>
 
           <div className="moving-box absolute top-1/2 z-10 -translate-y-1/2 text-4xl drop-shadow-lg">
@@ -831,5 +906,189 @@ function LoadingJourney() {
         </div>
       </div>
     </section>
+  );
+}
+
+function SeoGuideSection() {
+  const faqItems = [
+    {
+      question: "최근 90일 판매량은 어디서 확인하나요?",
+      answer:
+        "Amazon Seller Central의 Business Reports 또는 판매 보고서에서 최근 90일 판매수량을 확인할 수 있습니다. 최근 90일 총판매량을 3으로 나누면 월평균 판매량을 계산할 수 있습니다.",
+    },
+    {
+      question: "입고 중인 재고도 입력해야 하나요?",
+      answer:
+        "이미 생산 중이거나 배송 중인 재고가 있다면 입력하는 것이 좋습니다. 입고 예정 수량을 반영하지 않으면 필요한 수량보다 더 많이 발주할 수 있습니다.",
+    },
+    {
+      question: "작년 같은 달 판매량이 없으면 어떻게 하나요?",
+      answer:
+        "해당 데이터가 없다면 0으로 입력해도 됩니다. 이 경우 최근 90일 월평균 판매량을 중심으로 예상 판매량을 계산합니다.",
+    },
+    {
+      question: "계산 결과대로 반드시 발주해야 하나요?",
+      answer:
+        "계산 결과는 입력한 판매량과 공급 조건을 기준으로 산출한 참고값입니다. 프로모션, 계절성, 현금흐름, 생산 상황과 Amazon 보관비를 함께 검토해야 합니다.",
+    },
+    {
+      question: "안전재고가 많을수록 좋은가요?",
+      answer:
+        "안전재고가 많으면 품절 위험은 줄어들지만 보관비와 재고 부담이 증가합니다. 공급 지연 가능성과 판매 변동을 고려해 적절한 수준을 선택해야 합니다.",
+    },
+    {
+      question: "판매량이 갑자기 증가하면 어떻게 해야 하나요?",
+      answer:
+        "광고 확대, 할인행사 또는 계절적 수요로 판매량이 급증한 경우 최근 판매량을 다시 계산하고 행사 계획과 공급 변동 옵션을 조정한 뒤 재분석하는 것이 좋습니다.",
+    },
+  ];
+
+  return (
+    <section className="mt-16 rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_20px_60px_rgba(0,0,0,0.22)] md:p-10">
+      <div className="mx-auto max-w-5xl">
+        <div className="border-b border-slate-200 pb-8">
+          <p className="text-sm font-bold tracking-wider text-blue-700">
+            FBA INVENTORY GUIDE
+          </p>
+
+          <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950">
+            FBA 재고 보충 계산기 이용 가이드
+          </h2>
+
+          <p className="mt-4 max-w-3xl leading-7 text-slate-600">
+            이 계산기는 현재 재고, 최근 판매량, 공급기간,
+            안전재고와 최소 발주수량을 반영하여 발주 시작
+            시점과 권장 발주량을 계산합니다.
+          </p>
+        </div>
+
+        <div className="mt-8 grid gap-5 md:grid-cols-2">
+          <GuideCard
+            number="01"
+            title="FBA 재고 보충 계산기란?"
+          >
+            최근 판매 흐름과 공급 조건을 바탕으로 재고가 어느
+            수준까지 내려갔을 때 발주를 시작해야 하는지,
+            그때 몇 개를 발주하는 것이 적절한지 계산하는
+            도구입니다.
+          </GuideCard>
+
+          <GuideCard number="02" title="재주문점이란?">
+            재주문점은 새로운 재고가 도착하기 전 품절되지
+            않도록 발주를 시작해야 하는 재고 수준입니다.
+            예상 일판매량, 총 공급기간과 안전재고를 기준으로
+            계산합니다.
+          </GuideCard>
+
+          <GuideCard number="03" title="안전재고란?">
+            안전재고는 판매량 증가, 생산 지연, 운송 지연이나
+            FBA 입고 처리 지연에 대비해 추가로 확보하는
+            재고입니다. 공급 변동이 클수록 더 많은 안전재고가
+            필요합니다.
+          </GuideCard>
+
+          <GuideCard number="04" title="MOQ란?">
+            MOQ는 Minimum Order Quantity의 약자로, 공급업체가
+            한 번의 주문에서 요구하는 최소 발주수량입니다.
+            계산된 권장 발주량이 MOQ보다 작다면 최종 발주량은
+            MOQ를 기준으로 조정됩니다.
+          </GuideCard>
+
+          <GuideCard
+            number="05"
+            title="최근 90일 판매량 확인 방법"
+          >
+            Amazon Seller Central에서 Business Reports 또는
+            판매 보고서를 열고 최근 90일 판매수량을
+            확인하세요. 최근 90일 총판매량을 3으로 나누면
+            최근 월평균 판매량을 구할 수 있습니다.
+          </GuideCard>
+
+          <GuideCard
+            number="06"
+            title="계산 결과 활용 방법"
+          >
+            먼저 발주 시작 기준 재고를 확인하고, 현재 판매
+            추세가 유지될 때 발주 시점까지 며칠이 남았는지
+            확인하세요. 이후 MOQ 반영 최종 권장 발주량을
+            생산 및 물류 계획에 활용하면 됩니다.
+          </GuideCard>
+        </div>
+
+        <div className="mt-12">
+          <p className="text-sm font-bold tracking-wider text-blue-700">
+            FAQ
+          </p>
+
+          <h2 className="mt-2 text-2xl font-bold text-slate-950">
+            자주 묻는 질문
+          </h2>
+
+          <div className="mt-5 space-y-3">
+            {faqItems.map((item) => (
+              <details
+                key={item.question}
+                className="group rounded-2xl border border-slate-200 bg-slate-50 transition open:border-blue-200 open:bg-blue-50"
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 font-bold text-slate-900">
+                  <span>{item.question}</span>
+
+                  <span className="text-xl text-blue-700 transition-transform group-open:rotate-45">
+                    +
+                  </span>
+                </summary>
+
+                <p className="px-5 pb-5 leading-7 text-slate-600">
+                  {item.answer}
+                </p>
+              </details>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-10 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+          <h3 className="flex items-center gap-2 font-bold text-amber-900">
+            <span>⚠️</span>
+            계산 결과 안내
+          </h3>
+
+          <p className="mt-3 leading-7 text-amber-900">
+            본 계산 결과는 사용자가 입력한 판매량과 공급
+            조건을 기반으로 산출된 참고값입니다. 실제 발주
+            결정 시 재고 정확도, 판매 변동, 프로모션,
+            생산·운송 지연, 현금흐름, Amazon 보관비와 정책을
+            함께 검토해야 합니다.
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function GuideCard({
+  number,
+  title,
+  children,
+}: {
+  number: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <article className="rounded-2xl border border-slate-200 bg-slate-50 p-6 transition hover:-translate-y-1 hover:border-blue-200 hover:bg-white hover:shadow-lg">
+      <div className="flex items-center gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-700 text-sm font-bold text-white">
+          {number}
+        </span>
+
+        <h3 className="text-lg font-bold text-slate-950">
+          {title}
+        </h3>
+      </div>
+
+      <p className="mt-4 leading-7 text-slate-600">
+        {children}
+      </p>
+    </article>
   );
 }
